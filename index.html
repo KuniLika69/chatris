@@ -49,10 +49,15 @@ body[data-level="0"]{--bg1:#140326;--accent:#c084fc}
 #board-col{flex:0 0 auto;position:relative;height:100%;display:flex;align-items:center}
 #board-el{position:relative;width:calc(var(--cell)*10);height:calc(var(--cell)*16);
   border:2px solid rgba(255,255,255,.4);border-radius:4px;overflow:hidden;
-  background:rgba(5,1,12,.6),
+  background:
     repeating-linear-gradient(90deg,transparent 0 calc(var(--cell) - 1px),var(--dim) calc(var(--cell) - 1px) var(--cell)),
-    repeating-linear-gradient(0deg,transparent 0 calc(var(--cell) - 1px),var(--dim) calc(var(--cell) - 1px) var(--cell));
+    repeating-linear-gradient(0deg,transparent 0 calc(var(--cell) - 1px),var(--dim) calc(var(--cell) - 1px) var(--cell)),
+    rgba(5,1,12,.6);
   box-shadow:inset 0 0 45px rgba(138,43,226,.35),0 0 30px color-mix(in srgb,var(--accent) 40%,transparent)}
+body.obs #board-el{background:
+    repeating-linear-gradient(90deg,transparent 0 calc(var(--cell) - 1px),var(--dim) calc(var(--cell) - 1px) var(--cell)),
+    repeating-linear-gradient(0deg,transparent 0 calc(var(--cell) - 1px),var(--dim) calc(var(--cell) - 1px) var(--cell)),
+    rgba(7,2,16,.88)}
 #blocks{position:absolute;inset:0}
 .lineflash{position:absolute;left:0;right:0;height:var(--cell);background:#fff;opacity:.9;pointer-events:none;
   box-shadow:0 0 30px #fff;z-index:15;animation:linef .45s forwards}
@@ -101,6 +106,42 @@ body[data-level="0"]{--bg1:#140326;--accent:#c084fc}
   background:repeating-linear-gradient(0deg,rgba(0,0,0,.35) 0 1px,transparent 1px 3px)}
 #flash{position:absolute;inset:0;z-index:25;background:var(--accent);opacity:0;pointer-events:none;transition:opacity .3s}
 #flash.on{opacity:.25}
+/* ---------- OBS clean mode (?obs=1) ---------- */
+#board-wrap{display:contents}
+.fc{display:none}
+#chip{display:none}
+body.obs{background:transparent}
+html:has(body.obs){background:transparent}
+body.obs #wrap{background:transparent}
+body.obs #game{background:transparent;box-shadow:none;border-radius:0}
+body.obs #game::after{display:none}
+body.obs #hud,body.obs #ticker,body.obs #queue-col{display:none}
+body.obs #stage{padding:0;justify-content:center}
+body.obs #board-col{display:flex;align-items:center;justify-content:center;height:100%}
+body.obs #board-wrap{display:block;position:relative;padding:22px}
+body.obs #board-wrap::before{content:'';position:absolute;inset:6px;
+ border:9px dashed color-mix(in srgb,var(--accent) 62%,#fff);border-radius:10px;pointer-events:none;z-index:5;
+ filter:drop-shadow(0 0 10px color-mix(in srgb,var(--accent) 55%,transparent))}
+body.obs .fc{display:block;position:absolute;width:22px;height:22px;z-index:6;
+ background:var(--accent);border:2px solid #fff;border-radius:4px;
+ box-shadow:inset 0 5px 0 rgba(255,255,255,.32),inset 0 -5px 0 rgba(0,0,0,.4),0 0 12px color-mix(in srgb,var(--accent) 60%,transparent)}
+.fc.tl{left:2px;top:2px}.fc.tr{right:2px;top:2px}.fc.bl{left:2px;bottom:2px}.fc.br{right:2px;bottom:2px}
+body.obs .spk{position:absolute;width:15px;height:15px;z-index:7;pointer-events:none;animation:twinkle 1.6s ease-in-out infinite;
+ background:linear-gradient(90deg,transparent 44%,#fff 44% 56%,transparent 56%),
+            linear-gradient(0deg,transparent 44%,#fff 44% 56%,transparent 56%);
+ filter:drop-shadow(0 0 5px var(--accent))}
+@keyframes twinkle{0%,100%{transform:scale(.4);opacity:.2}50%{transform:scale(1);opacity:1}}
+body.obs #scan{position:absolute;inset:6px;z-index:35;opacity:.15}
+body.obs #flash{border-radius:6px;mix-blend-mode:normal}
+body.obs #banner{inset:auto;left:50%;top:42%;transform:translate(-50%,-50%);
+ width:max-content;max-width:88%;padding:14px 22px;gap:8px;
+ border:3px solid var(--accent);border-radius:10px;background:rgba(10,2,20,.88);
+ box-shadow:0 0 30px color-mix(in srgb,var(--accent) 55%,transparent);backdrop-filter:none}
+body.obs #banner-title{font-size:clamp(15px,3.2vh,32px)}
+body.obs #banner-sub{font-size:clamp(8px,1.3vh,12px)}
+body.obs #chip.on{display:block;position:absolute;left:24px;right:24px;top:24px;z-index:6;
+ font-family:'Press Start 2P',monospace;font-size:10px;letter-spacing:1px;color:#fff;
+ text-shadow:0 0 8px var(--accent);pointer-events:none;white-space:nowrap;overflow:hidden;text-align:center}
 </style>
 </head>
 <body data-level="1">
@@ -120,7 +161,11 @@ body[data-level="0"]{--bg1:#140326;--accent:#c084fc}
     </div>
   </div>
   <div id="stage">
-    <div id="board-col"><div id="board-el"><div id="blocks"></div></div></div>
+    <div id="board-col"><div id="board-wrap">
+      <span class="fc tl"></span><span class="fc tr"></span><span class="fc bl"></span><span class="fc br"></span>
+      <div id="chip"></div>
+      <div id="board-el"><div id="blocks"></div></div>
+    </div></div>
     <div id="queue-col">
       <div class="qhead">NEXT CHATTERS &gt;</div>
       <div id="queue-items"><div class="qempty">waiting for chatters…</div></div>
@@ -151,12 +196,15 @@ const $=s=>document.querySelector(s);
 const game=$('#game'),boardEl=$('#board-el'),blocksEl=$('#blocks'),queueEl=$('#queue-items'),
 banner=$('#banner'),bannerT=$('#banner-title'),bannerS=$('#banner-sub'),flashEl=$('#flash'),
 hudLevel=$('#hud-level'),hudTime=$('#hud-time'),hudLines=$('#hud-lines'),hudTarget=$('#hud-target'),
-pfill=$('#pfill'),hudCh=$('#hud-ch'),ticker=$('#ticker-inner'),stage=$('#stage');
+pfill=$('#pfill'),hudCh=$('#hud-ch'),ticker=$('#ticker-inner'),stage=$('#stage'),
+boardWrap=$('#board-wrap'),scanEl=$('#scan'),chipEl=$('#chip');
 
 const qs=new URLSearchParams(location.search);
 let saved={}; try{saved=JSON.parse(localStorage.getItem('chatris')||'{}');}catch(e){}
 let channel=(qs.get('channel')||saved.channel||'').toLowerCase().replace(/[^a-z0-9_]/g,'');
 let demo = qs.has('demo') ? qs.get('demo')==='1' : (channel ? !!saved.demo : true);
+let obs = qs.get('obs')==='1' || qs.get('clean')==='1';
+let chip = qs.get('chip')==='1';
 
 /* ---------- utils ---------- */
 const hash=s=>{let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return Math.abs(h>>>0);};
@@ -175,8 +223,13 @@ let level=0,lines=0,timeLeft=CFG[0].time;
 let running=true,tNow=0,lastDrop=0,speedUntil=0;
 
 function layout(){
-  const h=stage.clientHeight-16, w=game.clientWidth*0.52;
-  cell=Math.max(20,Math.min(44,Math.floor(h/ROWS),Math.floor(w/COLS)));
+  if(obs){
+    const h=game.clientHeight-56, w=game.clientWidth-56;
+    cell=Math.max(24,Math.min(52,Math.floor(h/ROWS),Math.floor(w/COLS)));
+  }else{
+    const h=stage.clientHeight-16, w=game.clientWidth*0.52;
+    cell=Math.max(20,Math.min(44,Math.floor(h/ROWS),Math.floor(w/COLS)));
+  }
   game.style.setProperty('--cell',cell+'px');
   for(const b of locked) b.el.style.top=(b.r*cell)+'px';
   pos();
@@ -313,7 +366,7 @@ function win(){
   },false);
 }
 function lose(reason){
-  bannerShow('GAME OVER',reason+' > new run starts at level 1',4500,()=>startLevel(0),true);
+  bannerShow('GAME OVER',(reason||'THE CHAT WON')+' > new run starts at level 1',4500,()=>startLevel(0),true);
 }
 function hud(){
   const c=cfgAt(level);
@@ -323,6 +376,7 @@ function hud(){
   const m=Math.floor(timeLeft/60),s=timeLeft%60;
   hudTime.textContent=pad(m)+':'+pad(s);
   hudTime.classList.toggle('low',timeLeft<300);
+  if(obs&&chip) chipEl.textContent='L'+(level+1)+' '+NAMES[level]+'  '+pad(m)+':'+pad(s);
 }
 function doFlash(){ flashEl.classList.add('on'); setTimeout(()=>flashEl.classList.remove('on'),350); }
 
@@ -435,6 +489,21 @@ layout(); hud();
 addTicker('*','CHATRIS - chatters stack into tetris blocks. fill lines to beat the level. 6 levels = 6 hours');
 addTicker('-','purple is the correct color * scanlines included');
 if(!channel) demo=true;
+if(obs){
+  document.body.classList.add('obs');
+  document.documentElement.style.background='transparent';
+  boardWrap.appendChild(scanEl);
+  boardWrap.appendChild(flashEl);
+  if(chip) chipEl.classList.add('on');
+  const STAR=[{left:'-10px',top:'16%'},{left:'-10px',bottom:'14%'},{right:'-10px',top:'32%'},
+              {right:'-10px',bottom:'12%'},{left:'34%',top:'-10px'},{left:'74%',bottom:'-10px'}];
+  STAR.forEach((p,i)=>{
+    const s=document.createElement('span'); s.className='spk';
+    for(const k in p) s.style[k]=p[k];
+    s.style.animationDelay=(i*.33)+'s';
+    boardWrap.appendChild(s);
+  });
+}
 applyMode();
 layout();
 })();
