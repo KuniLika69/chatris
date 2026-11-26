@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>CHATRIS — чат-тетрис для стрима</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+:root{
+  --cell:44px;
+  --font:'Press Start 2P','Segoe UI',Arial;
+  --bg1:#140326; --bg2:#2c0747; --accent:#c084fc; --dim:rgba(255,255,255,.07);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;background:var(--bg1);overflow:hidden;font-family:var(--font);color:#efe2ff}
+body[data-level="2"]{--bg1:#170530;--accent:#a78bfa}
+body[data-level="3"]{--bg1:#15032c;--accent:#e879f9}
+body[data-level="4"]{--bg1:#1c0430;--accent:#f0abfc}
+body[data-level="5"]{--bg1:#120428;--accent:#818cf8}
+body[data-level="6"]{--bg1:#0b0116;--accent:#f5e9ff}
+body[data-level="0"]{--bg1:#140326;--accent:#c084fc}
+#wrap{width:100vw;height:100vh;display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(180deg,var(--bg2),var(--bg1) 45%,#1a0430);transition:background .8s}
+#game{position:relative;width:min(100vw,100vh);height:min(100vw,100vh);
+  display:flex;flex-direction:column;border-radius:26px;overflow:hidden;
+  background:#0d0219cc;box-shadow:0 0 60px rgba(138,43,226,.45)}
+#game::after{content:'';position:absolute;inset:0;border-radius:26px;pointer-events:none;z-index:40;
+  background:radial-gradient(120% 120% at 50% 45%,transparent 55%,rgba(8,1,18,.85) 100%)}
+/* ---------- HUD ---------- */
+#hud{flex:0 0 92px;display:flex;align-items:center;gap:14px;padding:0 16px;
+  background:#160528;border-bottom:2px solid rgba(255,255,255,.25);position:relative;z-index:10}
+#hud .logo{font-size:clamp(14px,2.6vh,24px);color:var(--accent);text-shadow:0 0 12px var(--accent);letter-spacing:2px;white-space:nowrap}
+#hud .sub{font-size:clamp(8px,1.3vh,12px);color:#b39ddb;line-height:1.6;white-space:nowrap}
+#hud .mid{flex:1;min-width:0;text-align:center}
+#hud-level{font-size:clamp(8px,1.4vh,12px);color:#fff;text-shadow:0 0 10px var(--accent);margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pbar{height:10px;background:#2b0a44;border:1px solid rgba(255,255,255,.3);border-radius:6px;overflow:hidden}
+#pfill{height:100%;width:0%;background:linear-gradient(90deg,var(--accent),#fff);transition:width .3s}
+#hud .stats{display:flex;gap:14px;align-items:center;white-space:nowrap}
+.stat b{display:block;font-size:clamp(12px,2.4vh,22px);color:#fff;margin-top:4px}
+.stat span{font-size:clamp(7px,1.2vh,11px);color:#b39ddb}
+#hud-time.low{color:#ff4d9a;animation:blink .5s steps(2) infinite}
+@keyframes blink{50%{opacity:.35}}
+.btn{font-family:var(--font);font-size:clamp(7px,1.1vh,11px);color:#efe2ff;background:#2b0a44;
+  border:2px solid var(--accent);border-radius:8px;padding:8px 10px;cursor:pointer;box-shadow:0 0 12px rgba(138,43,226,.4)}
+.btn:hover{background:#3d1160}
+/* ---------- STAGE ---------- */
+#stage{flex:1;display:flex;gap:10px;padding:8px;min-height:0;position:relative;z-index:5;justify-content:center}
+#board-col{flex:0 0 auto;position:relative;height:100%;display:flex;align-items:center}
+#board-el{position:relative;width:calc(var(--cell)*10);height:calc(var(--cell)*16);
+  border:2px solid rgba(255,255,255,.4);border-radius:4px;overflow:hidden;
+  background:rgba(5,1,12,.6),
+    repeating-linear-gradient(90deg,transparent 0 calc(var(--cell) - 1px),var(--dim) calc(var(--cell) - 1px) var(--cell)),
+    repeating-linear-gradient(0deg,transparent 0 calc(var(--cell) - 1px),var(--dim) calc(var(--cell) - 1px) var(--cell));
+  box-shadow:inset 0 0 45px rgba(138,43,226,.35),0 0 30px color-mix(in srgb,var(--accent) 40%,transparent)}
+#blocks{position:absolute;inset:0}
+.lineflash{position:absolute;left:0;right:0;height:var(--cell);background:#fff;opacity:.9;pointer-events:none;
+  box-shadow:0 0 30px #fff;z-index:15;animation:linef .45s forwards}
+@keyframes linef{to{opacity:0;transform:scaleY(.2)}}
+.piece{position:absolute;left:0;top:0;height:var(--cell);width:calc(var(--w)*var(--cell));z-index:12;pointer-events:none}
+.piece .pblock{position:absolute;inset:0;background:var(--pc);
+  border:2px solid rgba(255,255,255,.35);
+  box-shadow:inset 0 6px 0 rgba(255,255,255,.25),inset 0 -6px 0 rgba(0,0,0,.4),0 0 16px var(--pc)}
+.piece span{position:relative;z-index:2;display:block;color:#12021f;font-weight:700;overflow:hidden;
+  line-height:calc(var(--cell) - 4px);font-size:calc(var(--cell)*.23);text-align:center;max-width:calc(var(--w)*var(--cell) - 6px);white-space:nowrap}
+.block{position:absolute;width:var(--cell);height:var(--cell);z-index:8;overflow:hidden;background:var(--pc);
+  border:1px solid rgba(255,255,255,.4);
+  box-shadow:inset 0 5px 0 rgba(255,255,255,.22),inset 0 -5px 0 rgba(0,0,0,.4)}
+.block span{display:block;color:#12021f;font-weight:700;overflow:hidden;font-size:calc(var(--cell)*.2);
+  line-height:calc(var(--cell) - 2px);text-align:center;white-space:nowrap}
+.block.vert span{writing-mode:vertical-rl;text-orientation:upright;font-size:calc(var(--cell)*.26);line-height:var(--cell)}
+/* ---------- QUEUE ---------- */
+#queue-col{flex:0 1 auto;display:flex;flex-direction:column;min-width:0;max-width:45%}
+#queue-col .qhead{font-size:clamp(8px,1.4vh,13px);color:var(--accent);text-shadow:0 0 8px var(--accent);margin:4px 0 10px}
+#queue-items{display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.pq{position:relative;height:var(--cell);width:calc(var(--w)*var(--cell));max-width:92%;border:2px solid rgba(255,255,255,.3);
+  box-shadow:inset 0 5px 0 rgba(255,255,255,.2),inset 0 -5px 0 rgba(0,0,0,.4),0 0 14px var(--pc);background:var(--pc);overflow:hidden}
+.pq span{display:block;line-height:calc(var(--cell) - 4px);color:#12021f;font-weight:700;overflow:hidden;
+  font-size:calc(var(--cell)*.22);text-align:center;white-space:nowrap}
+.qempty{font-size:clamp(8px,1.3vh,12px);color:#b39ddb;line-height:1.7;opacity:.8}
+/* ---------- TICKER ---------- */
+#ticker{flex:0 0 62px;position:relative;overflow:hidden;border-top:2px solid rgba(255,255,255,.25);
+  background:#160528;z-index:10;display:flex;align-items:center}
+#ticker::before{content:'';position:absolute;inset:0;pointer-events:none;opacity:.45;
+  background-image:repeating-linear-gradient(-55deg,var(--accent) 0 26px,transparent 26px 52px);
+  background-size:104px 104px;animation:slide 2.2s linear infinite}
+@keyframes slide{to{background-position:104px 0}}
+#ticker-inner{position:absolute;white-space:nowrap;font-size:clamp(10px,1.9vh,17px);letter-spacing:1px;
+  text-shadow:0 0 8px var(--accent);animation:marq 22s linear infinite;color:#fff}
+@keyframes marq{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+/* ---------- BANNER ---------- */
+#banner{position:absolute;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+  background:rgba(10,2,20,.86);backdrop-filter:blur(4px);text-align:center;padding:30px}
+#banner.hidden{display:none}
+#banner-title{font-size:clamp(20px,4.4vh,44px);letter-spacing:2px;line-height:1.4}
+#banner.win #banner-title{color:#e9d5ff;text-shadow:0 0 18px var(--accent),0 0 45px var(--accent)}
+#banner.lose #banner-title{color:#ff4d9a;text-shadow:0 0 18px #ff4d9a,0 0 45px #ff4d9a}
+#banner-sub{font-size:clamp(9px,1.7vh,15px);color:#b39ddb;line-height:1.8;max-width:80%}
+/* scanlines */
+#scan{position:fixed;inset:0;z-index:70;pointer-events:none;opacity:.25;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.35) 0 1px,transparent 1px 3px)}
+#flash{position:absolute;inset:0;z-index:25;background:var(--accent);opacity:0;pointer-events:none;transition:opacity .3s}
+#flash.on{opacity:.25}
+</style>
+</head>
+<body data-level="1">
+<div id="wrap"><div id="game">
+  <div id="hud">
+    <div class="logo">CHATRIS</div>
+    <div class="sub" id="hud-ch">demo mode<br>fake chatters<br><span style="color:var(--accent)">DEMO</span></div>
+    <div class="mid">
+      <div id="hud-level">LEVEL 1 — GENESIS</div>
+      <div id="pbar"><div id="pfill"></div></div>
+    </div>
+    <div class="stats">
+      <div class="stat"><span>TIME</span><b id="hud-time">45:00</b></div>
+      <div class="stat"><span>LINES</span><b><span id="hud-lines">0</span>/<span id="hud-target">3</span></b></div>
+      <button class="btn" id="btn-chan">CHAN</button>
+      <button class="btn" id="btn-demo">DEMO</button>
+    </div>
+  </div>
+  <div id="stage">
+    <div id="board-col"><div id="board-el"><div id="blocks"></div></div></div>
+    <div id="queue-col">
+      <div class="qhead">NEXT CHATTERS &gt;</div>
+      <div id="queue-items"><div class="qempty">waiting for chatters…</div></div>
+    </div>
+  </div>
+  <div id="ticker"><div id="ticker-inner">&nbsp;</div></div>
+  <div id="flash"></div>
+  <div id="banner" class="hidden">
+    <div id="banner-title">CHATRIS</div>
+    <div id="banner-sub"></div>
+  </div>
+</div></div>
+<div id="scan"></div>
+<script>
+(() => {
+"use strict";
+const COLS=10, ROWS=16;
+const NAMES=['GENESIS','NEON DISTORT','STATIC BLOOM','VOID CASCADE','HYPNO SECTOR','FINAL THRESHOLD'];
+const CFG=[
+  {time:45*60,drop:900,target:3,bad:.0018},
+  {time:50*60,drop:780,target:5,bad:.0024},
+  {time:55*60,drop:660,target:7,bad:.003},
+  {time:60*60,drop:540,target:9,bad:.0038},
+  {time:65*60,drop:440,target:11,bad:.0048},
+  {time:70*60,drop:340,target:13,bad:.006},
+];
+const $=s=>document.querySelector(s);
+const game=$('#game'),boardEl=$('#board-el'),blocksEl=$('#blocks'),queueEl=$('#queue-items'),
+banner=$('#banner'),bannerT=$('#banner-title'),bannerS=$('#banner-sub'),flashEl=$('#flash'),
+hudLevel=$('#hud-level'),hudTime=$('#hud-time'),hudLines=$('#hud-lines'),hudTarget=$('#hud-target'),
+pfill=$('#pfill'),hudCh=$('#hud-ch'),ticker=$('#ticker-inner'),stage=$('#stage');
+
+const qs=new URLSearchParams(location.search);
+let saved={}; try{saved=JSON.parse(localStorage.getItem('chatris')||'{}');}catch(e){}
+let channel=(qs.get('channel')||saved.channel||'').toLowerCase().replace(/[^a-z0-9_]/g,'');
+let demo = qs.has('demo') ? qs.get('demo')==='1' : (channel ? !!saved.demo : true);
+
+/* ---------- utils ---------- */
+const hash=s=>{let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return Math.abs(h>>>0);};
+const colorFor=n=>`hsl(${hash(n)%300} ${65+hash(n)%22}% ${58+hash(n)%14}%)`;
+const widthFor=n=>hash(n)%3+1;
+const pad=x=>String(x).padStart(2,'0');
+const cfgAt=i=>Object.assign({name:'LEVEL '+(i+1)+' — '+NAMES[i]},CFG[i]);
+
+/* ---------- state ---------- */
+let cell=44;
+let board=Array.from({length:ROWS},()=>Array(COLS).fill(0));
+let locked=[];            // {r,c,el}
+let queue=[];             // {nick,w,color}
+let active=null;          // {w,col,row,nick,el,cursed}
+let level=0,lines=0,timeLeft=CFG[0].time;
+let running=true,tNow=0,lastDrop=0,speedUntil=0;
+
+function layout(){
+  const h=stage.clientHeight-16, w=game.clientWidth*0.52;
+  cell=Math.max(20,Math.min(44,Math.floor(h/ROWS),Math.floor(w/COLS)));
+  game.style.setProperty('--cell',cell+'px');
+  for(const b of locked) b.el.style.top=(b.r*cell)+'px';
+  pos();
+}
+addEventListener('resize',layout);
+
+function pos(){ if(!active)return; active.el.style.left=(active.col*cell)+'px'; active.el.style.top=(active.row*cell)+'px'; }
+
+/* ---------- pieces / board ---------- */
+function topOccupied(){ return board[0].some(x=>x); }
+
+function spawn(){
+  if(!queue.length){ renderQueue(); return; }
+  const q=queue.shift(); renderQueue();
+  if(topOccupied()){ lose('TOPPED OUT'); return; }
+  const col=Math.floor(Math.random()*(COLS-q.w));
+  const el=document.createElement('div'); el.className='piece';
+  el.style.setProperty('--w',q.w); el.style.setProperty('--pc',q.color);
+  const blk=document.createElement('div'); blk.className='pblock';
+  const sp=document.createElement('span'); sp.textContent=q.nick;
+  el.appendChild(blk); el.appendChild(sp);
+  el.style.left=(col*cell)+'px'; el.style.top='0px';
+  boardEl.appendChild(el);
+  active={w:q.w,col,row:0,nick:q.nick,el,cursed:Math.random()<0.08};
+  lastDrop=tNow;
+}
+
+function addBlock(r,c,nick,color){
+  const d=document.createElement('div');
+  d.className='block'+(nick.length<=3?' vert':'');
+  d.style.left=(c*cell)+'px'; d.style.top=(r*cell)+'px'; d.style.setProperty('--pc',color);
+  const s=document.createElement('span'); s.textContent=nick; d.appendChild(s);
+  blocksEl.appendChild(d); locked.push({r,c,el:d});
+}
+
+function step(){
+  const r=active.row+1;
+  let occ = r>=ROWS;
+  if(!occ) for(let k=0;k<active.w;k++) if(board[r][active.col+k]){occ=true;break;}
+  if(occ) lock(); else {active.row=r; pos();}
+}
+
+function lock(){
+  const r=active.row, wasCursed=active.cursed;
+  for(let k=0;k<active.w;k++){ board[r][active.col+k]=1; addBlock(r,active.col+k,active.nick,colorFor(active.nick)); }
+  active.el.remove(); active=null;
+  if(wasCursed) doFlash();
+  clearLines();
+  badEvents();
+}
+
+function clearLines(){
+  let cleared=0;
+  for(let r=ROWS-1;r>=0;){
+    if(!board[r].every(x=>x)){ r--; continue; }
+    cleared++;
+    const f=document.createElement('div'); f.className='lineflash';
+    f.style.top=(r*cell)+'px'; blocksEl.appendChild(f);
+    setTimeout(()=>f.remove(),500);
+    // remove elements & state of the cleared row
+    for(let i=locked.length-1;i>=0;i--){
+      if(locked[i].r===r){ locked[i].el.remove(); locked.splice(i,1); }
+      else if(locked[i].r<r) locked[i].r++, locked[i].el.style.top=(locked[i].r*cell)+'px';
+    }
+    board.splice(r,1); board.unshift(Array(COLS).fill(0));
+    if(active&&active.row<r){ active.row++; pos(); }
+    // stay on same index r to re-check what slid into it
+  }
+  if(cleared){
+    lines+=cleared; hud();
+    addTicker('*','LINE'+(cleared>1?'S':'')+' CLEARED');
+    if(lines>=cfgAt(level).target) win();
+  }
+}
+
+function badEvents(){
+  if(!running) return;
+  if(Math.random()>=cfgAt(level).bad) return;
+  const type=['garbage','garbage','double','speed','curse'][Math.floor(Math.random()*5)];
+  if(type==='garbage'){
+    // shift everything UP by one row; the top row falls out, junk appears at bottom
+    if(board[0].some(x=>x)){ doFlash(); lose('THE VOID PUSHED BACK'); return; }
+    for(const b of locked){ b.r--; b.el.style.top=(b.r*cell)+'px'; }
+    if(active){ active.row--; if(active.row<0){ lose('CRUSHED BY THE VOID'); return; } pos(); }
+    board.shift();
+    const junk=Array.from({length:COLS},()=>Math.random()<.75?1:0);
+    junk[Math.floor(Math.random()*COLS)]=0;
+    board.push(junk);
+    junk.forEach((v,c)=>{ if(v) addBlock(ROWS-1,c,'void','#7c3aed'); });
+    doFlash();
+    addTicker('!','THE VOID PUSHED THE STACK UP');
+  } else if(type==='double'){
+    if(!active&&queue.length){ spawn(); addTicker('!','INSTANT DROP!'); }
+  } else if(type==='speed'){
+    speedUntil=tNow+12000; doFlash(); addTicker('!','SURGE SPEED x3');
+  } else if(type==='curse'){
+    if(active){ active.cursed=true; addTicker('!','CURSED PIECE x3'); }
+  }
+}
+
+function dropDelay(){
+  let d=cfgAt(level).drop;
+  if(tNow<speedUntil) d/=3;
+  if(active&&active.cursed) d/=3;
+  return d;
+}
+
+/* ---------- flow ---------- */
+function resetBoard(){
+  if(active){ active.el.remove(); active=null; }
+  blocksEl.innerHTML=''; locked=[]; queue=[];
+  board=Array.from({length:ROWS},()=>Array(COLS).fill(0));
+  renderQueue();
+}
+function startLevel(i){
+  level=i; lines=0; timeLeft=cfgAt(i).time;
+  resetBoard(); hud();
+  document.body.dataset.level=String(i+1);
+  running=true; lastDrop=tNow;
+}
+function bannerShow(title,sub,ms,after,isLose){
+  running=false;
+  bannerT.textContent=title; bannerS.textContent=sub||'';
+  banner.classList.toggle('lose',!!isLose); banner.classList.toggle('win',!isLose);
+  banner.classList.remove('hidden');
+  setTimeout(()=>{ banner.classList.add('hidden'); after(); },ms);
+}
+function win(){
+  bannerShow('LEVEL '+(level+1)+' CLEAR!','> '+(level<5?cfgAt(level+1).name:'final victory'),4200,()=>{
+    if(level>=5){
+      startLevel(0);
+      bannerShow('MAX LEVEL!!!','true master of CHATRIS — the run begins anew at level 1',6000,()=>{},false);
+    } else startLevel(level+1);
+  },false);
+}
+function lose(reason){
+  bannerShow('GAME OVER',reason+' > new run starts at level 1',4500,()=>startLevel(0),true);
+}
+function hud(){
+  const c=cfgAt(level);
+  hudLevel.textContent='L'+(level+1)+' '+NAMES[level];
+  hudLines.textContent=lines; hudTarget.textContent=c.target;
+  pfill.style.width=Math.min(100,100*lines/c.target)+'%';
+  const m=Math.floor(timeLeft/60),s=timeLeft%60;
+  hudTime.textContent=pad(m)+':'+pad(s);
+  hudTime.classList.toggle('low',timeLeft<300);
+}
+function doFlash(){ flashEl.classList.add('on'); setTimeout(()=>flashEl.classList.remove('on'),350); }
+
+/* ---------- ticker ---------- */
+let items=[];
+function addTicker(who,text){
+  items.push('> '+who+' '+text); if(items.length>30) items.shift();
+  const line=items.join('   ');
+  ticker.textContent=line+'   &nbsp;&nbsp; &nbsp; '+line+'   &nbsp;&nbsp; &nbsp; ';
+}
+
+/* ---------- queue render ---------- */
+function renderQueue(){
+  queueEl.innerHTML='';
+  if(!queue.length){ const d=document.createElement('div'); d.className='qempty';
+    d.textContent=demoMode?'demo: generating chatter…':'waiting for chatters…'; queueEl.appendChild(d); return; }
+  queue.slice(0,5).forEach((q,i)=>{
+    const d=document.createElement('div'); d.className='pq';
+    d.style.setProperty('--w',q.w); d.style.setProperty('--pc',q.color);
+    d.style.marginLeft=(i%2?'12%':'3%');
+    const s=document.createElement('span'); s.textContent=q.nick; d.appendChild(s);
+    queueEl.appendChild(d);
+  });
+}
+function queuePush(nick,text){
+  nick=(nick||'anon').slice(0,14);
+  const w=widthFor(nick);
+  queue.push({nick,w,color:colorFor(nick)});
+  if(queue.length>40) queue.shift();
+  addTicker(nick,(text||'').slice(0,42));
+  renderQueue();
+}
+
+/* ---------- chat sources ---------- */
+let ws=null,reconn=null,demoInt=null,demoMode=demo,connected=false,gotMsg=false;
+const NICKS=['kitty_chan','vvishe','mrrr','nvl','pepsik','koten_kis','xX_Vlad_Xx','sunmoon','cheburek','lilith','mori','zxr','kukushkin','glitch_kitten','mosskit','neon_nyan','panda_kun','dasha','olya','sasha','vera','tota','mrrrrr','fursenok','dayohha','kitten4ik','voidwalker','nyusha','silenko','bulechka','marshmell0w','topoff'];
+const PHRASES=['hi','я тут','love the stream','hi hi','kek','го го','pog','!!!','милота','nyanya','hello','котики','gl hf','аааа','tetris good','blocks!','hi chat','ой','+','hihihi','моя любимая игра','mrr','hi streamer','уровень сложный','го тетрис'];
+function demoTick(){
+  const n=NICKS[Math.floor(Math.random()*NICKS.length)];
+  queuePush(n,PHRASES[Math.floor(Math.random()*PHRASES.length)]);
+}
+function startDemo(){
+  stopDemo(); demoInt=setInterval(demoTick,1000+Math.floor(Math.random()*400));
+  if(!items.length) for(let i=0;i<4;i++) demoTick();
+}
+function stopDemo(){ if(demoInt){clearInterval(demoInt);demoInt=null;} }
+
+function hudChShow(){
+  hudCh.innerHTML = demo
+    ? 'demo mode<br>fake chatters<br><span style="color:var(--accent)">DEMO</span>'
+    : 'live: #'+(channel||'?')+'<br><span style="color:var(--accent)">'+(channel?(connected?'CONNECTED · reading chat':'connecting…'):'no channel')+'</span>';
+}
+function connectLive(){
+  if(ws){ try{ ws.onclose=null; ws.close(); }catch(e){} ws=null; }
+  connected=false; gotMsg=false;
+  if(!channel){ addTicker('i','set your twitch channel - press CHAN'); startDemo(); return; }
+  const w=new WebSocket('wss://irc-ws.chat.twitch.tv:443');
+  ws=w;
+  w.onopen=()=>{ w.send('NICK justinfan'+(10000+Math.floor(Math.random()*89999))); w.send('JOIN #'+channel); };
+  w.onmessage=e=>{
+    for(const raw of e.data.split('\r\n')){
+      if(!raw) continue;
+      if(raw.startsWith('PING')){ w.send('PONG :tmi.twitch.tv'); continue; }
+      if(raw.includes('Welcome')||raw.includes('Rejoining')){ connected=true; hudChShow(); }
+      const m=raw.match(/:(\w+)[! ]\S* PRIVMSG #\w+ :(.*)$/i);
+      if(!m) continue;
+      const nick=m[1], text=(m[2]||'').replace(/\S+:\d+/g,'').replace(/\s+/g,' ').trim();
+      gotMsg=true; queuePush(nick,text);
+    }
+  };
+  w.onclose=()=>{ hudCh.innerHTML='live: #'+channel+'<br><span style="color:#ff4d9a">lost link…</span>';
+    clearTimeout(reconn); reconn=setTimeout(()=>{ if(!demo&&channel) connectLive(); },8000); };
+  w.onerror=()=>{};
+  setTimeout(()=>{ if(!demo && ws===w && w.readyState===1 && !gotMsg) addTicker('!','no chat messages for 25s - channel offline or chat slow'); },25000);
+}
+function applyMode(){
+  demoMode=demo;
+  stopDemo(); clearTimeout(reconn);
+  if(demo){ if(!channel) addTicker('i','set your twitch channel - press CHAN'); startDemo(); }
+  else connectLive();
+  $('#btn-demo').textContent=demo?'REAL':'DEMO';
+  hudChShow(); save(); hud();
+}
+function save(){ try{localStorage.setItem('chatris',JSON.stringify({channel,demo}));}catch(e){} }
+
+$('#btn-chan').onclick=()=>{
+  const c=prompt('twitch channel name (latin letters, digits, _):',channel||'');
+  if(c!==null) channel=c.toLowerCase().replace(/[^a-z0-9_]/g,'');
+  applyMode();
+};
+$('#btn-demo').onclick=()=>{ demo=!demo; applyMode(); };
+
+/* ---------- main loop ---------- */
+setInterval(()=>{ tNow+=60;
+  if(!running) return;
+  if(!active){ if(queue.length) spawn(); return; }
+  if(tNow-lastDrop>=dropDelay()){ lastDrop=tNow; step(); }
+},60);
+setInterval(()=>{
+  if(!running) return;
+  timeLeft--;
+  if(timeLeft<=0){ timeLeft=0; hud();
+    if(lines>=cfgAt(level).target) win(); else lose('TIME UP'); return; }
+  hud();
+},1000);
+
+/* ---------- boot ---------- */
+window.CHATRIS={startLevel,queuePush,lose,win,applyMode,channel:()=>channel};
+layout(); hud();
+addTicker('*','CHATRIS - chatters stack into tetris blocks. fill lines to beat the level. 6 levels = 6 hours');
+addTicker('-','purple is the correct color * scanlines included');
+if(!channel) demo=true;
+applyMode();
+layout();
+})();
+</script>
+</body>
+</html>
