@@ -62,12 +62,12 @@ body.obs #board-el{background:
 .lineflash{position:absolute;left:0;right:0;height:var(--cell);background:#fff;opacity:.9;pointer-events:none;
   box-shadow:0 0 30px #fff;z-index:15;animation:linef .45s forwards}
 @keyframes linef{to{opacity:0;transform:scaleY(.2)}}
-.piece{position:absolute;left:0;top:0;height:var(--cell);width:calc(var(--w)*var(--cell));z-index:12;pointer-events:none}
-.piece .pblock{position:absolute;inset:0;background:var(--pc);
+.piece{position:absolute;left:0;top:0;height:calc(var(--h)*var(--cell));width:calc(var(--w)*var(--cell));z-index:12;pointer-events:none}
+.piece .pblock{position:absolute;width:var(--cell);height:var(--cell);background:var(--pc);
   border:2px solid rgba(255,255,255,.35);
   box-shadow:inset 0 6px 0 rgba(255,255,255,.25),inset 0 -6px 0 rgba(0,0,0,.4),0 0 16px var(--pc)}
-.piece span{position:relative;z-index:2;display:block;color:#12021f;font-weight:700;overflow:hidden;
-  line-height:calc(var(--cell) - 4px);font-size:calc(var(--cell)*.23);text-align:center;max-width:calc(var(--w)*var(--cell) - 6px);white-space:nowrap}
+.piece span{position:absolute;top:calc((var(--h) - 1)*var(--cell));height:var(--cell);z-index:2;display:block;color:#12021f;font-weight:700;overflow:hidden;
+  line-height:calc(var(--cell) - 4px);font-size:calc(var(--cell)*.23);text-align:center;white-space:nowrap}
 .block{position:absolute;width:var(--cell);height:var(--cell);z-index:8;overflow:hidden;background:var(--pc);
   border:1px solid rgba(255,255,255,.4);
   box-shadow:inset 0 5px 0 rgba(255,255,255,.22),inset 0 -5px 0 rgba(0,0,0,.4)}
@@ -185,12 +185,12 @@ body.obs #chip.on{display:block;position:absolute;left:24px;right:24px;top:24px;
 const COLS=10, ROWS=16;
 const NAMES=['GENESIS','NEON DISTORT','STATIC BLOOM','VOID CASCADE','HYPNO SECTOR','FINAL THRESHOLD'];
 const CFG=[
-  {time:45*60,drop:900,target:3,bad:.0018},
-  {time:50*60,drop:780,target:5,bad:.0024},
-  {time:55*60,drop:660,target:7,bad:.003},
-  {time:60*60,drop:540,target:9,bad:.0038},
-  {time:65*60,drop:440,target:11,bad:.0048},
-  {time:70*60,drop:340,target:13,bad:.006},
+  {time:45*60,drop:620,target:5,bad:.0018},
+  {time:50*60,drop:520,target:8,bad:.0024},
+  {time:55*60,drop:440,target:11,bad:.003},
+  {time:60*60,drop:360,target:14,bad:.0038},
+  {time:65*60,drop:290,target:17,bad:.0048},
+  {time:70*60,drop:230,target:20,bad:.006},
 ];
 const $=s=>document.querySelector(s);
 const game=$('#game'),boardEl=$('#board-el'),blocksEl=$('#blocks'),queueEl=$('#queue-items'),
@@ -209,7 +209,20 @@ let chip = qs.get('chip')==='1';
 /* ---------- utils ---------- */
 const hash=s=>{let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return Math.abs(h>>>0);};
 const colorFor=n=>`hsl(${hash(n)%300} ${65+hash(n)%22}% ${58+hash(n)%14}%)`;
-const widthFor=n=>hash(n)%3+1;
+const SHAPES=[
+ {w:1,h:1,c:[[0,0]]},
+ {w:2,h:1,c:[[0,0],[1,0]]},
+ {w:3,h:1,c:[[0,0],[1,0],[2,0]]},
+ {w:1,h:2,c:[[0,0],[0,1]]},
+ {w:2,h:2,c:[[0,0],[1,0],[0,1],[1,1]]},
+ {w:3,h:2,c:[[0,0],[1,0],[2,0],[0,1],[1,1],[2,1]]},
+ {w:2,h:3,c:[[0,0],[1,0],[0,1],[1,1],[0,2],[1,2]]},
+ {w:3,h:2,c:[[1,0],[2,0],[0,1],[1,1]]},
+ {w:3,h:2,c:[[0,0],[1,0],[1,1],[2,1]]},
+ {w:3,h:2,c:[[0,0],[0,1],[1,1],[2,1]]},
+ {w:3,h:2,c:[[0,0],[1,0],[2,0],[1,1]]},
+];
+const shapeFor=n=>SHAPES[hash(n)%SHAPES.length];
 const pad=x=>String(x).padStart(2,'0');
 const cfgAt=i=>Object.assign({name:'LEVEL '+(i+1)+' — '+NAMES[i]},CFG[i]);
 
@@ -217,10 +230,12 @@ const cfgAt=i=>Object.assign({name:'LEVEL '+(i+1)+' — '+NAMES[i]},CFG[i]);
 let cell=44;
 let board=Array.from({length:ROWS},()=>Array(COLS).fill(0));
 let locked=[];            // {r,c,el}
-let queue=[];             // {nick,w,color}
-let active=null;          // {w,col,row,nick,el,cursed}
+let queue=[];             // {nick,shape,w,color}
+let actives=[];           // {w,h,c,col,row,nick,el,cursed,lastStep}
+const MAXP=2;             // сколько блоков может падать одновременно
+let insideBad=false;
 let level=0,lines=0,timeLeft=CFG[0].time;
-let running=true,tNow=0,lastDrop=0,speedUntil=0;
+let running=true,tNow=0,lastSpawn=0,speedUntil=0;
 
 function layout(){
   if(obs){
@@ -236,25 +251,54 @@ function layout(){
 }
 addEventListener('resize',layout);
 
-function pos(){ if(!active)return; active.el.style.left=(active.col*cell)+'px'; active.el.style.top=(active.row*cell)+'px'; }
+function posPiece(a){ if(a&&a.el){ a.el.style.left=(a.col*cell)+'px'; a.el.style.top=(a.row*cell)+'px'; } }
+function pos(){ for(const a of actives) posPiece(a); }
 
 /* ---------- pieces / board ---------- */
-function topOccupied(){ return board[0].some(x=>x); }
+function canSpawn(sh,col){
+  for(const p of sh.c){ const r=p[1],c=col+p[0];
+    if(r>=ROWS||board[r][c]) return false;
+    for(const a of actives) for(const q of a.c) if(a.row+q[1]===r && a.col+q[0]===c) return false; }
+  return true;
+}
 
 function spawn(){
   if(!queue.length){ renderQueue(); return; }
   const q=queue.shift(); renderQueue();
-  if(topOccupied()){ lose('TOPPED OUT'); return; }
-  const col=Math.floor(Math.random()*(COLS-q.w));
+  const sh=q.shape, hgt=sh.h;
+  const rf=board.map(r=>r.filter(v=>v).length);
+  let col=-1,bcp=-1,bem=-1;
+  for(let c2=0;c2<=COLS-sh.w;c2++){ if(!canSpawn(sh,c2)) continue;
+    const tops=sh.c.map(p=>{ let top=ROWS; for(let r=0;r<ROWS;r++){ if(board[r][c2+p[0]]){ top=r; break; } } return top; });
+    const base=Math.min(...tops.map((t,i)=>t-1-sh.c[i][1])); // where the piece would land
+    if(new Set(tops).size>1) continue; // only flat landings, so no sealed holes form
+    const add={}; for(let i=0;i<tops.length;i++){ const rr=base+sh.c[i][1]; add[rr]=(add[rr]||0)+1; }
+    let cp=0; for(const rr in add) if(+rr>=0&&rf[+rr]+add[+rr]===COLS) cp++; // lines this placement would clear
+    const em=Math.min(...tops);
+    if(cp>bcp||(cp===bcp&&em>bem)){ bcp=cp; bem=em; col=c2; } }
+  if(col<0){ // no flat landing - squeeze where it makes fewest holes, keep the game alive
+    let bfl2=-1,bem2=-1;
+    for(let c2=0;c2<=COLS-sh.w;c2++){ if(!canSpawn(sh,c2)) continue;
+      const tp=sh.c.map(p=>{ let t=ROWS; for(let r=0;r<ROWS;r++){ if(board[r][c2+p[0]]){ t=r; break; } } return t; });
+      const bs=Math.min(...tp.map((t,i)=>t-1-sh.c[i][1]));
+      let f2=0; for(let i=0;i<tp.length;i++) if(bs+sh.c[i][1]===tp[i]-1) f2++;
+      const em=Math.min(...tp);
+      if(f2>bfl2||(f2===bfl2&&em>bem2)){ bfl2=f2; bem2=em; col=c2; } }
+    if(col<0){ lose('TOPPED OUT'); return; } }
   const el=document.createElement('div'); el.className='piece';
-  el.style.setProperty('--w',q.w); el.style.setProperty('--pc',q.color);
-  const blk=document.createElement('div'); blk.className='pblock';
+  el.style.setProperty('--w',sh.w); el.style.setProperty('--h',hgt); el.style.setProperty('--pc',q.color);
+  for(const p of sh.c){ const blk=document.createElement('div'); blk.className='pblock';
+    blk.style.left=`calc(${p[0]} * var(--cell))`; blk.style.top=`calc(${p[1]} * var(--cell))`;
+    el.appendChild(blk); }
+  const main=sh.c.filter(t=>t[1]===hgt-1);
+  const mnx=Math.min(...main.map(t=>t[0])), mxx=Math.max(...main.map(t=>t[0]));
   const sp=document.createElement('span'); sp.textContent=q.nick;
-  el.appendChild(blk); el.appendChild(sp);
+  sp.style.left=`calc(${mnx} * var(--cell))`; sp.style.width=`calc(${mxx-mnx+1} * var(--cell) - 6px)`;
+  el.appendChild(sp);
   el.style.left=(col*cell)+'px'; el.style.top='0px';
   boardEl.appendChild(el);
-  active={w:q.w,col,row:0,nick:q.nick,el,cursed:Math.random()<0.08};
-  lastDrop=tNow;
+  actives.push({w:sh.w,h:hgt,c:sh.c,col,row:0,nick:q.nick,el,cursed:Math.random()<0.08,lastStep:tNow});
+  lastSpawn=tNow;
 }
 
 function addBlock(r,c,nick,color){
@@ -265,17 +309,49 @@ function addBlock(r,c,nick,color){
   blocksEl.appendChild(d); locked.push({r,c,el:d});
 }
 
-function step(){
-  const r=active.row+1;
-  let occ = r>=ROWS;
-  if(!occ) for(let k=0;k<active.w;k++) if(board[r][active.col+k]){occ=true;break;}
-  if(occ) lock(); else {active.row=r; pos();}
+function hits(a,dlrow){ // true if cells moved dlrow down clash with board or another active
+  const occ=new Set();
+  for(const o of actives) if(o!==a) for(const q of o.c) occ.add((o.row+q[1])*COLS+(o.col+q[0]));
+  let air=false;
+  for(const p of a.c){ const r=a.row+p[1]+dlrow,c=a.col+p[0];
+    if(c<0||c>=COLS||r>=ROWS||board[r][c]) return {board:true,air};
+    if(occ.has(r*COLS+c)) air=true; }
+  return {board:false,air};
+}
+function tryShift(a){
+  for(const d of [1,-1,2,-2]){
+    let ok=true;
+    for(const p of a.c){ const c=a.col+p[0]+d;
+      if(c<0||c>=COLS||board[a.row+p[1]][c]){ ok=false; break; } }
+    if(ok) for(const o of actives) if(o!==a) for(const q of o.c) for(const p of a.c)
+      if(o.row+q[1]===a.row+p[1] && o.col+q[0]===a.col+p[0]+d){ ok=false; break; }
+    if(ok){ a.col+=d; posPiece(a); return true; }
+  }
+  return false;
+}
+function stepPiece(a){
+  const h=hits(a,1);
+  if(h.board){ lock(a); }
+  else if(h.air){ tryShift(a); } // висит над другой фигурой, ищет свободную колонку
+  else { a.row++; posPiece(a); }
+}
+function hardDrop(a){
+  for(let g=0;g<40;g++){ const h=hits(a,1); if(h.board) break; if(h.air){ if(!tryShift(a)) break; continue; } a.row++; posPiece(a); }
+  lock(a);
 }
 
-function lock(){
-  const r=active.row, wasCursed=active.cursed;
-  for(let k=0;k<active.w;k++){ board[r][active.col+k]=1; addBlock(r,active.col+k,active.nick,colorFor(active.nick)); }
-  active.el.remove(); active=null;
+function lock(a){
+  const i=actives.indexOf(a); if(i<0||!running) return;
+  const wasCursed=a.cursed;
+  actives.splice(i,1);
+  // sand physics: each cell sinks down its column into any gap, so no sealed holes ever form
+  const deep=[...a.c].sort((x,y)=>y[1]-x[1]);
+  for(const p of deep){ let r=a.row+p[1],c=a.col+p[0]; if(r<0||!board[r]) continue;
+    while(r<ROWS-1 && board[r+1] && !board[r+1][c]) r++;
+    if(!board[r]) r=Math.min(r,ROWS-1);
+    while(r>0 && !board[r-1]) r--; // safety: never place into a hole row
+    board[r][c]=1; addBlock(r,c,p[1]===a.h-1?a.nick:'',colorFor(a.nick)); }
+  a.el.remove();
   if(wasCursed) doFlash();
   clearLines();
   badEvents();
@@ -284,18 +360,20 @@ function lock(){
 function clearLines(){
   let cleared=0;
   for(let r=ROWS-1;r>=0;){
-    if(!board[r].every(x=>x)){ r--; continue; }
+    const fill=board[r].reduce((s,x)=>s+(x?1:0),0);
+    if(fill<COLS-1){ r--; continue; } // почти полная линия (не хватает 1) тоже взрывается
     cleared++;
     const f=document.createElement('div'); f.className='lineflash';
     f.style.top=(r*cell)+'px'; blocksEl.appendChild(f);
     setTimeout(()=>f.remove(),500);
     // remove elements & state of the cleared row
     for(let i=locked.length-1;i>=0;i--){
-      if(locked[i].r===r){ locked[i].el.remove(); locked.splice(i,1); }
-      else if(locked[i].r<r) locked[i].r++, locked[i].el.style.top=(locked[i].r*cell)+'px';
+      const L=locked[i];
+      if(L.r===r){ L.el.remove(); locked.splice(i,1); }
+      else if(L.r<r){ L.r++; L.el.style.top=(L.r*cell)+'px'; }
     }
     board.splice(r,1); board.unshift(Array(COLS).fill(0));
-    if(active&&active.row<r){ active.row++; pos(); }
+    for(const a of actives) if(a.row<r){ a.row++; posPiece(a); }
     // stay on same index r to re-check what slid into it
   }
   if(cleared){
@@ -306,14 +384,16 @@ function clearLines(){
 }
 
 function badEvents(){
-  if(!running) return;
+  if(!running||insideBad) return;
+  insideBad=true;
+  try{
   if(Math.random()>=cfgAt(level).bad) return;
   const type=['garbage','garbage','double','speed','curse'][Math.floor(Math.random()*5)];
   if(type==='garbage'){
     // shift everything UP by one row; the top row falls out, junk appears at bottom
     if(board[0].some(x=>x)){ doFlash(); lose('THE VOID PUSHED BACK'); return; }
     for(const b of locked){ b.r--; b.el.style.top=(b.r*cell)+'px'; }
-    if(active){ active.row--; if(active.row<0){ lose('CRUSHED BY THE VOID'); return; } pos(); }
+    for(const a of actives){ a.row--; if(a.row<0){ lose('CRUSHED BY THE VOID'); return; } posPiece(a); }
     board.shift();
     const junk=Array.from({length:COLS},()=>Math.random()<.75?1:0);
     junk[Math.floor(Math.random()*COLS)]=0;
@@ -322,24 +402,31 @@ function badEvents(){
     doFlash();
     addTicker('!','THE VOID PUSHED THE STACK UP');
   } else if(type==='double'){
-    if(!active&&queue.length){ spawn(); addTicker('!','INSTANT DROP!'); }
+    if(actives.length){
+      const order=[...actives].sort((x,y)=>(y.row+Math.max(...y.c.map(p=>p[1])))-(x.row+Math.max(...x.c.map(p=>p[1]))));
+      for(const a of order) hardDrop(a);
+      addTicker('!','INSTANT DROP!');
+    }
   } else if(type==='speed'){
     speedUntil=tNow+12000; doFlash(); addTicker('!','SURGE SPEED x3');
   } else if(type==='curse'){
-    if(active){ active.cursed=true; addTicker('!','CURSED PIECE x3'); }
+    if(actives.length){ actives[Math.floor(Math.random()*actives.length)].cursed=true; addTicker('!','CURSED PIECE x3'); }
   }
+  } finally { insideBad=false; }
 }
 
-function dropDelay(){
+function delayFor(a){
   let d=cfgAt(level).drop;
   if(tNow<speedUntil) d/=3;
-  if(active&&active.cursed) d/=3;
-  return d;
+  if(a.cursed) d/=3;
+  return Math.max(90,d);
 }
+function spawnGap(){ return Math.max(420,cfgAt(level).drop*2); }
 
 /* ---------- flow ---------- */
 function resetBoard(){
-  if(active){ active.el.remove(); active=null; }
+  for(const a of actives) a.el.remove();
+  actives=[];
   blocksEl.innerHTML=''; locked=[]; queue=[];
   board=Array.from({length:ROWS},()=>Array(COLS).fill(0));
   renderQueue();
@@ -348,7 +435,7 @@ function startLevel(i){
   level=i; lines=0; timeLeft=cfgAt(i).time;
   resetBoard(); hud();
   document.body.dataset.level=String(i+1);
-  running=true; lastDrop=tNow;
+  running=true; lastSpawn=0;
 }
 function bannerShow(title,sub,ms,after,isLose){
   running=false;
@@ -403,8 +490,8 @@ function renderQueue(){
 }
 function queuePush(nick,text){
   nick=(nick||'anon').slice(0,14);
-  const w=widthFor(nick);
-  queue.push({nick,w,color:colorFor(nick)});
+  const sh=shapeFor(nick);
+  queue.push({nick,shape:sh,w:sh.w,color:colorFor(nick)});
   if(queue.length>40) queue.shift();
   addTicker(nick,(text||'').slice(0,42));
   renderQueue();
@@ -472,8 +559,9 @@ $('#btn-demo').onclick=()=>{ demo=!demo; applyMode(); };
 /* ---------- main loop ---------- */
 setInterval(()=>{ tNow+=60;
   if(!running) return;
-  if(!active){ if(queue.length) spawn(); return; }
-  if(tNow-lastDrop>=dropDelay()){ lastDrop=tNow; step(); }
+  if(queue.length && actives.length<MAXP && tNow-lastSpawn>=spawnGap()) spawn();
+  for(const a of actives.slice()){ if(!running) break;
+    if(tNow-a.lastStep>=delayFor(a)){ a.lastStep=tNow; stepPiece(a); } }
 },60);
 setInterval(()=>{
   if(!running) return;
@@ -484,7 +572,7 @@ setInterval(()=>{
 },1000);
 
 /* ---------- boot ---------- */
-window.CHATRIS={startLevel,queuePush,lose,win,applyMode,channel:()=>channel};
+window.CHATRIS={startLevel,queuePush,lose,win,applyMode,channel:()=>channel,debug:()=>({board:board.map(r=>r.slice()),actives:actives.map(a=>({col:a.col,row:a.row,c:a.c,nick:a.nick})),lines,level,running})};
 layout(); hud();
 addTicker('*','CHATRIS - chatters stack into tetris blocks. fill lines to beat the level. 6 levels = 6 hours');
 addTicker('-','purple is the correct color * scanlines included');
