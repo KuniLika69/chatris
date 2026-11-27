@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>CHAT-PET — чат-тамагочи для стрима</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+:root{
+  --font:'Press Start 2P','Segoe UI',Arial;
+  --bg1:#140326; --bg2:#2c0747; --accent:#c084fc; --dim:rgba(255,255,255,.07);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;background:var(--bg1);overflow:hidden;font-family:var(--font);color:#efe2ff}
+body[data-level="0"]{--bg1:#140326;--accent:#c084fc}
+body[data-level="1"]{--bg1:#170530;--accent:#a78bfa}
+body[data-level="2"]{--bg1:#15032c;--accent:#e879f9}
+body[data-level="3"]{--bg1:#1c0430;--accent:#f0abfc}
+body[data-level="4"]{--bg1:#120428;--accent:#818cf8}
+body[data-level="5"]{--bg1:#0b0116;--accent:#f5e9ff}
+body[data-level="6"]{--bg1:#1a0530;--accent:#4dd0e1}
+body[data-level="7"]{--bg1:#180224;--accent:#a3e635}
+#wrap{width:100vw;height:100vh;display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(180deg,var(--bg2),var(--bg1) 45%,#1a0430);transition:background .8s}
+#game{position:relative;width:min(100vw,100vh);height:min(100vw,100vh);
+  display:flex;flex-direction:column;border-radius:26px;overflow:hidden;
+  background:#0d0219cc;box-shadow:0 0 60px rgba(138,43,226,.45)}
+#game::after{content:'';position:absolute;inset:0;border-radius:26px;pointer-events:none;z-index:40;
+  background:radial-gradient(120% 120% at 50% 45%,transparent 55%,rgba(8,1,18,.85) 100%)}
+/* ---------- HUD ---------- */
+#hud{flex:0 0 92px;display:flex;align-items:center;gap:14px;padding:0 16px;
+  background:#160528;border-bottom:2px solid rgba(255,255,255,.25);position:relative;z-index:10}
+#hud .logo{font-size:clamp(12px,2.4vh,22px);color:var(--accent);text-shadow:0 0 12px var(--accent);letter-spacing:2px;white-space:nowrap}
+#hud .sub{font-size:clamp(8px,1.3vh,12px);color:#b39ddb;line-height:1.6;white-space:nowrap}
+#hud .mid{flex:1;min-width:0;text-align:center}
+#hud-level{font-size:clamp(8px,1.4vh,12px);color:#fff;text-shadow:0 0 10px var(--accent);margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pbar,#vbar{height:10px;background:#2b0a44;border:1px solid rgba(255,255,255,.3);border-radius:6px;overflow:hidden;margin-top:4px}
+#pfill{height:100%;width:0%;background:linear-gradient(90deg,var(--accent),#fff);transition:width .3s}
+#vfill{height:100%;width:60%;background:linear-gradient(90deg,#ff4d9a,#efe2ff);transition:width .3s}
+#vbar.low #vfill{background:#ff3355}
+#vbar.low{animation:blink .5s steps(2) infinite}
+@keyframes blink{50%{opacity:.35}}
+.barlbl{font-size:clamp(6px,1vh,9px);color:#b39ddb;text-align:left;margin-top:6px}
+#hud .stats{display:flex;gap:14px;align-items:center;white-space:nowrap}
+.stat b{display:block;font-size:clamp(12px,2.4vh,22px);color:#fff;margin-top:4px}
+.stat span{font-size:clamp(7px,1.2vh,11px);color:#b39ddb}
+.btn{font-family:var(--font);font-size:clamp(7px,1.1vh,11px);color:#efe2ff;background:#2b0a44;
+  border:2px solid var(--accent);border-radius:8px;padding:8px 10px;cursor:pointer;box-shadow:0 0 12px rgba(138,43,226,.4)}
+.btn:hover{background:#3d1160}
+/* ---------- STAGE ---------- */
+#stage{flex:1;display:flex;gap:14px;padding:10px;min-height:0;position:relative;z-index:5;justify-content:space-evenly;align-items:center}
+#stage layout{justify-content:space-evenly}
+.side-col{flex:0 1 var(--side,180px);min-width:120px;max-width:26%;height:100%;display:flex;flex-direction:column;
+  gap:6px;font-size:clamp(8px,1.2vh,11px);color:#b39ddb;overflow:hidden;align-self:stretch}
+.side-col .h{color:var(--accent);font-size:clamp(7px,1.1vh,10px);margin-bottom:4px;white-space:nowrap}
+#feed-log{display:flex;flex-direction:column;gap:5px;overflow:hidden;flex:1}
+.fed{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#efe2ff;background:#16052866;border-radius:6px;padding:4px 6px}
+.fed svg{flex:0 0 auto}
+.egg-note{font-size:clamp(7px,1.1vh,10px);line-height:1.8;color:#d8bafc}
+#terr-wrap{position:relative;flex:0 0 auto}
+#terr{position:relative;border:2px solid rgba(255,255,255,.35);border-radius:4px;overflow:hidden;
+  background:
+    repeating-linear-gradient(90deg,transparent 0 49px,var(--dim) 49px 50px),
+    repeating-linear-gradient(0deg,transparent 0 49px,var(--dim) 49px 50px),
+    rgba(5,1,12,.6);
+  box-shadow:inset 0 0 45px rgba(138,43,226,.35),0 0 30px color-mix(in srgb,var(--accent) 40%,transparent)}
+#petcv{position:absolute;left:0;top:0;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
+#fx{position:absolute;inset:0;z-index:20;pointer-events:none;overflow:hidden}
+#scan{position:absolute;inset:0;z-index:30;opacity:.14;pointer-events:none;
+  background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(0,0,0,.55) 3px 4px)}
+#flash{position:absolute;inset:0;z-index:35;background:#efe2ff;opacity:0;pointer-events:none;transition:opacity .45s}
+/* feed bubbles */
+.fbubble{position:absolute;z-index:22;display:flex;align-items:center;gap:5px;
+  font-size:clamp(9px,1.35vh,13px);color:#fff;background:#160528ee;border:2px solid var(--pc,#c084fc);
+  border-radius:6px;padding:4px 8px;box-shadow:0 0 14px rgba(138,43,226,.5);white-space:nowrap;
+  transform:translate(-50%,0);animation:fb 1.6s ease-out forwards}
+@keyframes fb{0%{transform:translate(-50%,10px) scale(.7);opacity:0}15%{opacity:1;transform:translate(-50%,-6px) scale(1.05)}
+  100%{transform:translate(-50%,-150px) scale(1.05);opacity:0}}
+.fheart{position:absolute;z-index:21;transform:translate(-50%,0);animation:fh 1.3s ease-out forwards}
+@keyframes fh{0%{transform:translate(-50%,0) scale(1);opacity:0}12%{opacity:1}100%{transform:translate(calc(-50% + var(--sway,0px)),-190px) scale(.8) rotate(8deg);opacity:0}}
+.spk{position:absolute;z-index:23;pointer-events:none;width:12px;height:12px;background:var(--accent);
+  clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);
+  animation:pop .8s ease-out forwards}
+@keyframes pop{to{transform:translate(var(--dx),var(--dy)) scale(0);opacity:0}}
+/* ---------- ticker ---------- */
+#ticker{flex:0 0 46px;background:#160528;border-top:2px solid rgba(255,255,255,.25);
+  display:flex;flex-direction:column;justify-content:center;padding:0 14px;gap:3px;position:relative;z-index:10;overflow:hidden}
+.trow{font-size:clamp(7px,1.1vh,11px);line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* ---------- banner ---------- */
+#banner{display:none;position:absolute;left:50%;top:46%;transform:translate(-50%,-50%) scale(.2);z-index:45;
+  background:#160528;border:3px solid var(--accent);border-radius:10px;padding:22px 26px;text-align:center;
+  box-shadow:0 0 40px rgba(138,43,226,.6);pointer-events:none;transition:transform .25s steps(4)}
+#banner.on{display:block;transform:translate(-50%,-50%) scale(1)}
+#banner-title{font-size:clamp(13px,2.8vh,26px);color:#fff;text-shadow:0 0 14px var(--accent);margin-bottom:10px}
+#banner-sub{font-size:clamp(8px,1.4vh,12px);color:var(--accent);line-height:1.8}
+/* ---------- OBS clean mode ---------- */
+#chip{display:none}
+body.obs{background:transparent}
+html:has(body.obs){background:transparent}
+body.obs #wrap{background:transparent}
+body.obs #game{background:transparent;box-shadow:none;border-radius:0}
+body.obs #game::after{display:none}
+body.obs #hud,body.obs #ticker{display:none}
+body.obs .side-col{display:none}
+body.obs #stage{padding:0;justify-content:center}
+body.obs #terr-wrap{display:block;padding:22px;position:relative}
+body.obs #terr{background-color:#05010ccc}
+body.obs #terr-wrap::before{content:'';position:absolute;inset:6px;
+  border:2px dashed rgba(255,255,255,.4);border-radius:14px;pointer-events:none;z-index:15;
+  box-shadow:0 0 24px rgba(138,43,226,.4),inset 0 0 24px rgba(138,43,226,.25)}
+body.obs .fc{display:block;position:absolute;width:22px;height:22px;z-index:16;pointer-events:none;
+  background:repeating-linear-gradient(90deg,var(--accent) 0 11px,#efe2ff 11px 22px);
+  border:2px solid #0b0116;border-radius:3px;box-shadow:0 0 12px rgba(138,43,226,.7)}
+body.obs .fc::before{content:'';position:absolute;left:0;right:0;top:10px;height:2px;background:#0b0116}
+body.obs .fc.tl{left:5px;top:5px}body.obs .fc.tr{right:5px;top:5px}
+body.obs .fc.bl{left:5px;bottom:5px}body.obs .fc.br{right:5px;bottom:5px}
+body.obs .tw{position:absolute;width:15px;height:15px;z-index:17;pointer-events:none;background:var(--accent);
+  clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);
+  animation:twinkle 1.6s ease-in-out infinite}
+@keyframes twinkle{0%,100%{opacity:.15;transform:scale(.7) rotate(0deg)}50%{opacity:1;transform:scale(1.15) rotate(25deg);background:#efe2ff}}
+body.obs #scan{position:absolute;inset:6px;z-index:30;opacity:.13}
+body.obs #banner{position:absolute;left:50%;top:42%;z-index:45}
+body.obs #banner-title{font-size:clamp(15px,3.2vh,32px)}
+body.obs #banner-sub{font-size:clamp(8px,1.3vh,12px)}
+body.obs #chip.on{display:block;position:absolute;left:24px;right:24px;top:24px;z-index:18;text-align:center;
+  font-size:clamp(8px,1.4vh,13px);color:#fff;background:#160528dd;border:2px solid var(--accent);
+  border-radius:8px;padding:10px;box-shadow:0 0 20px rgba(138,43,226,.5);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="game">
+    <div id="hud">
+      <div class="logo">CHAT-PET</div>
+      <div class="sub" id="hud-ch">demo mode<br>fake chatters<br><span style="color:var(--accent)">DEMO</span></div>
+      <div class="mid">
+        <div id="hud-level">LV 1 / EGG</div>
+        <div id="pbar"><div id="pfill"></div></div>
+        <div class="barlbl">EVOLUTION</div>
+        <div id="vbar"><div id="vfill"></div></div>
+        <div class="barlbl">VITALITY - CHAT TO FEED</div>
+      </div>
+      <div class="stats">
+        <div class="stat"><span>FEEDS</span><b id="hud-feeds">0</b></div>
+        <div class="stat"><span>STAGE</span><b id="hud-stage">EGG</b></div>
+      </div>
+      <button class="btn" id="btn-chan">CHAN</button>
+      <button class="btn" id="btn-demo">DEMO</button>
+    </div>
+    <div id="stage">
+      <div class="side-col" id="side-l">
+        <div class="h">FEEDS RECEIVED</div>
+        <div id="feed-log"></div>
+      </div>
+      <div id="terr-wrap">
+        <div id="terr">
+          <canvas id="petcv" width="64" height="44"></canvas>
+          <div id="fx"></div>
+          <div id="scan"></div>
+          <div id="flash"></div>
+        </div>
+        <div id="banner">
+          <div id="banner-title"></div>
+          <div id="banner-sub"></div>
+        </div>
+        <div id="chip"></div>
+      </div>
+      <div class="side-col" id="side-r">
+        <div class="h">HOW IT WORKS</div>
+        <div class="egg-note">every chat message = +1 feed<br>
+        quiet chat drains vitality<br>
+        vitality hits zero = the pet poofs<br>
+        6 levels = one stream day</div>
+      </div>
+    </div>
+    <div id="ticker">
+      <div class="trow" id="t1"></div>
+      <div class="trow" id="t2"></div>
+    </div>
+  </div>
+</div>
+<script>
+(()=>{
+'use strict';
+const $=s=>document.querySelector(s);
+const qs=new URLSearchParams(location.search);
+const saved=(()=>{try{return JSON.parse(localStorage.getItem('chatpet')||'{}')}catch(e){return{}}})();
+let channel=(qs.get('channel')||saved.channel||'').toLowerCase().replace(/[^a-z0-9_]/g,'');
+let demo = qs.has('demo') ? qs.get('demo')==='1' : (channel ? !!saved.demo : true);
+let obs = qs.get('obs')==='1' || qs.get('clean')==='1';
+let chip = qs.get('chip')==='1';
+let starve = qs.get('starve')==='1';
+let FAST = qs.get('fast')==='1';
+const cvScale = Number(qs.get('cv'))||1;
+
+/* ---------- config ---------- */
+const LVCOL=['#c084fc','#a78bfa','#e879f9','#f0abfc','#818cf8','#f5e9ff','#4dd0e1','#a3e635'];
+const LVNAMES=['GENESIS','DAWN','BLOOM','ECLIPSE','NEBULA','VOID','AURORA','PRISM','QUASAR','SUPERNOVA'];
+const STCOL=['#efe2ff','#d8bafc','#c084fc','#e879f9','#ff4d9a','#ffe27a'];
+const STARN=['#ffe27a','#ff4d9a','#c084fc','#818cf8','#4dd0e1','#a3e635','#fb923c','#e879f9'];
+const THR  =[20,110,240,400,580,760];   // feeds needed to evolve FROM this stage
+const MINSEC=[2,25,35,45,55,60];        // minutes of life needed per stage
+const FEED_VIT=3.4;
+function thr(i){return Math.max(1,Math.ceil(THR[i]*(FAST?.02:1)))}
+function minSec(i){return Math.max(.5,MINSEC[i]*(FAST?.02:1))*60}
+function decayPerSec(){return (.07+stage*.04+level*.05)*(starve?42:1)}
+function lvName(l){return LVNAMES[Math.min(l,LVNAMES.length-1)]}
+const SPR={
+EGG:{w:16,h:18,r:[
+'.pwoowwppwwoowp.',
+'pwoowwppppwwoowp',
+'woowwwpwwpwwwoow',
+'woowwwpwwpwwwoow',
+'woowweewweewwoow',
+'pooowweeeewwooop',
+'wooweewppweewoow',
+'pwoowweeeewwoowp',
+'woowwwpwwpwwwoow',
+'woowwwpwwpwwwoow',
+'woowwwppppwwwoow',
+'pwoowwppppwwoowp',
+'woowwwpoopwwwoow',
+'pwoowwo..owwoowp',
+'.poowwo..owwoop.',
+'......pppp......',
+'................',
+'................',
+]},
+BLOB:{w:16,h:10,r:[
+'...oooooooooo...',
+'..owwwwoowwwwo..',
+'.owwweewweewwwo.',
+'owwwweewweewwwwo',
+'owwwwweeeewwwwwo',
+'okmweewppweewmko',
+'okwweewppweewwko',
+'owwweewooweewwwo',
+'.owwwwoooowwwwo.',
+'..ooooo..ooooo..',
+]},
+KITTEN:{w:16,h:16,r:[
+'oo............oo',
+'owp..........pwo',
+'owww........wwwo',
+'owwww......wwwwo',
+'owwwww....wwwwwo',
+'owwwwww..wwwwwwo',
+'owwweew..weewwwo',
+'oowweew..weewwoo',
+'oowweew..weewwoo',
+'owwweewooweewwwo',
+'owkkwwwppwwwkkwo',
+'owwwwkkookkwwwwo',
+'pkkkwok..kowkkkp',
+'pwwmwo....owmwwp',
+'.kwwwo....owwwk.',
+'..kkko....okkk..',
+]},
+GUARDIAN:{w:20,h:17,r:[
+'....kk........kk....',
+'...kooowkkkkwoook...',
+'..kooowwkwwkwwoook..',
+'.koowweewwwweewwook.',
+'koowweeewwwweeewwook',
+'koowwweewwwweewwwook',
+'kwkkwweee..eeewwkkwk',
+'kwwkkwweeeeeewwkkwwk',
+'kwwwkkwmeeeemwkkwwwk',
+'kwwwwwkkk..kkkwwwwwk',
+'kwkkkwkkw..wkkwkkkwk',
+'kkwwwkwo....owkwwwkk',
+'kwkwkwko....okwkwkwk',
+'kwkwkwko....okwkwkwk',
+'kkkkkkkk....kkkkkkkk',
+'kkkkkkkp....pkkkkkkk',
+'..p.....p..p.....p..',
+]},
+STAR:{w:20,h:16,r:[
+'....y..........y....',
+'....yyy......yyy....',
+'....yyy......yyy....',
+'....yyyy....yyyy....',
+'..k.yyyyk..kyyyy.k..',
+'yoyyyeeyyooyyeeyyyoy',
+'yyyyweeyoyyoyeewyyyy',
+'yyyyyweeykkyeewyyyyy',
+'yypmyyyeeyyeeyyympyy',
+'yoyyywyyyooyyywyyyoy',
+'yyoykyykoyyokyykyoyy',
+'..yyokyoy..yoykoyy..',
+'...yyoyy....yyoyy...',
+'....yyyy....yyyy....',
+'.....yy......yy.....',
+'......y......y......',
+]},
+GHOST:{w:20,h:16,r:[
+'..owwwwo....owwwwo..',
+'.owwweew....weewwwo.',
+'owwweeeew..weeeewwwo',
+'owweeeeew..weeeeewwo',
+'owweeeeew..weeeeewwo',
+'owweeeeew..weeeeewwo',
+'owweeeee....eeeeewwo',
+'owweeeeww..wweeeewwo',
+'owwwweeeewweeeewwwwo',
+'owwweewee..eeweewwwo',
+'owweeweee..eeeweewwo',
+'o.oweee.e..e.eeewo.o',
+'..o.w.w.o..o.w.w.o..',
+'....................',
+'....................',
+'....................',
+]},
+};
+
+const SCENE=64,FY=52;
+const PAL={o:'#140326',k:'#3d1160',p:'#ff4d9a',y:'#ffe27a',w:'#efe2ff',h:'#c084fc',e:'#e3d1ff',m:'#d9bafc'};
+const STKEY=['EGG','BLOB','KITTEN','GUARDIAN','GUARDIAN','STAR'];
+const STAGES=['EGG','NYASHKA','KOTENOK','SPRITE','GUARDIAN','STAR'];
+function px(c){return PAL[c]||'#efe2ff'}
+// trim trailing empty rows: sprite bottom must sit on the floor
+for(const k in SPR){const sp=SPR[k];let n=sp.r.length;while(n>0&&!/[^\.\s]/.test(sp.r[n-1])){n--}sp.r=sp.r.slice(0,n);sp.hh=n}
+const STARS=[[8,6,0],[15,10,1],[22,4,2],[30,12,3],[38,7,4],[46,14,0],[54,5,1],[12,18,2],[26,20,3],[40,17,4],[52,22,0],[4,25,1],[19,26,2],[34,24,3],[48,27,4],[9,32,0],[28,34,1],[44,31,2],[57,35,3],[17,38,4]];
+function drawRoom(ctx,t){
+  ctx.fillStyle='#240638';ctx.fillRect(0,FY,SCENE,4);
+  ctx.fillStyle='#1c0430';ctx.fillRect(0,FY+4,SCENE,SCENE-FY-4);
+  ctx.fillStyle='#3d1160';ctx.fillRect(0,FY,SCENE,1);
+  STARS.forEach(s=>{ctx.globalAlpha=.25+.3*Math.abs(Math.sin(t/4.5+s[1]*.9));ctx.fillStyle=STARN[s[2]%8];ctx.fillRect(s[0],s[1],1,1)});
+  ctx.globalAlpha=1;
+  ctx.fillStyle='#6a2f8f';ctx.fillRect(2,FY-5,5,5);          // pot
+  ctx.fillStyle='#8a4aad';ctx.fillRect(2,FY-5,5,1);
+  ctx.fillStyle='#a3e635';ctx.fillRect(3,FY-11,1,6);          // stem
+  ctx.fillRect(4,FY-10,1,5);
+  ctx.fillStyle='#7ccf2e';ctx.fillRect(1,FY-12,3,1);ctx.fillRect(6,FY-11,2,1);
+  ctx.fillStyle='#818cf8';ctx.fillRect(56,FY-6,2,6);          // crystal
+  ctx.fillStyle='#4dd0e1';ctx.fillRect(58,FY-8,2,8);ctx.fillRect(55,FY-4,1,4);
+  ctx.fillStyle='#c7d2fe';ctx.fillRect(57,FY-5,1,2);ctx.fillRect(59,FY-7,1,2);
+}
+
+/* ---------- state variables (declared here, logic lives below) ---------- */
+let level=0,stage=0,feeds=0,vit=55,hearts=0,lovers=0,totalSec=0;
+let stageStart=Date.now(),lastMsg=Date.now(),deadAt=0,reviveAt=0;
+let faceMode='open',blinkUntil=0,nextBlink=3000;
+const nickSeen={};let feedCount=0;let ctx=null;
+/* ---------- face / mood / draw ---------- */
+for(const k in SPR){const sp=SPR[k];const ee=[];for(let y=0;y<sp.r.length;y++){for(let x=0;x<sp.r[y].length;x++){const c=sp.r[y][x];if(c==='e')ee.push([x,y]);if(c==='m'&&!sp.mp)sp.mp=[x,y]}}sp.ee=ee}
+function renderGrid(g,sp,x0,y0){const r=sp.r;for(let y=0;y<r.length;y++){const row=r[y];for(let x=0;x<row.length;x++){g.fillStyle=px(row[x]);g.fillRect(x0+x,y0+y,1,1)}}}
+function drawEyes(g,x0,y0,sp,mode){
+  const INK='#140326',W='#efe2ff';
+  sp.ee.forEach(e=>{
+    const x=e[0],y=e[1],right=sp.ee.indexOf(e)%2===1;
+    const P=(ox,oy,c)=>{g.fillStyle=c;g.fillRect(x0+x+ox,y0+y+oy,1,1)};
+    if(mode==='blink'){P(0,0,W);P(1,0,W);P(0,1,INK);P(1,1,INK)}
+    else if(mode==='happy'){P(0,0,INK);P(1,0,INK);if(right){P(1,1,INK);P(0,1,W)}else{P(0,1,INK);P(1,1,W)}}
+    else if(mode==='sick'){P(0,0,INK);P(1,0,INK);P(0,1,INK);P(1,1,W);P(right?1:0,3,'#818cf8')}
+    else{P(0,0,INK);P(1,0,INK);P(0,1,INK);P(1,1,INK);P(1,0,W)}
+  });
+}
+function drawMouth(g,x0,y0,sp,mode){
+  if(!sp.mp)return;
+  const L=sp.mp[0],R=sp.w-1-L,Y=sp.mp[1],INK='#140326';
+  const M=(x,y,c)=>{g.fillStyle=c;g.fillRect(x0+x,y0+y,1,1)};
+  const BAR=(x1,x2,y,c,hh)=>{g.fillStyle=c;g.fillRect(x0+x1,y0+y,x2-x1+1,hh||1)};
+  if(mode==='happy'){BAR(L+1,R-1,Y+1,INK);M(L,Y-1,INK);M(R,Y-1,INK)}
+  else if(mode==='sick'){for(let i=L+2;i<=R-2;i++)M(i,Y+((i-L)&1),INK)}
+  else if(mode==='hungry'){for(let i=L+2;i<=R-2;i++)M(i,Y+((i-L)&1),INK);BAR(L+4,R-4,Y+2,'#3d1160',2)}
+  else{BAR(L+3,R-3,Y+1,INK,2);M(L+2,Y+1,'#3d1160');M(R-2,Y+1,'#3d1160')}
+}
+function eggCracks(g,x0,y0,sev){
+  const INK='#140326';const M=(x,y)=>{g.fillStyle=INK;g.fillRect(x0+x,y0+y,1,1)};
+  if(sev>=1){M(7,3);M(8,4);M(9,3);M(10,4)}
+  if(sev>=2){M(4,6);M(5,7);M(6,6);M(11,6);M(12,7);M(13,6)}
+  if(sev>=3){M(7,7);M(8,8);M(8,10);M(9,11);M(7,12)}
+}
+function hatchSev(){
+  const prog=Math.min(1,Math.min(feeds/thr(0),((Date.now()-stageStart)/1000)/minSec(0)));
+  return prog>.85?3:prog>.6?2:prog>.35?1:0;
+}
+function drawPet(t){
+  if(!ctx)return;
+  ctx.clearRect(0,0,SCENE,SCENE);
+  drawRoom(ctx,t/1000);
+  const t2=t/1000;
+  if(deadAt){
+    const sp=SPR.GHOST,sx=(SCENE-sp.w)/2|0,sy=FY-14+Math.round(Math.sin(t2*1.5)*2);
+    ctx.globalAlpha=.5+.35*Math.abs(Math.sin(t2*2.2));
+    renderGrid(ctx,sp,sx,sy);
+    ctx.globalAlpha=1;return;
+  }
+  const sp=SPR[STKEY[stage]],sx=(SCENE-sp.w)/2|0;
+  const bob=stage?Math.round(Math.sin(t2*2.4)):0;
+  const sy=FY-sp.hh-1+(stage?bob:0);
+  renderGrid(ctx,sp,sx,sy);
+  if(stage===0){eggCracks(ctx,sx,sy,hatchSev());return}
+  let m=faceMode;
+  if(t>blinkUntil-100&&t<blinkUntil+140)m='blink';
+  if(t>nextBlink){blinkUntil=t+140;nextBlink=t+2500+Math.random()*2500}
+  if(sp.ee.length)drawEyes(ctx,sx,sy,sp,m);
+  drawMouth(ctx,sx,sy,sp,m==='blink'?'open':m);
+}
+
+/* ---------- DOM & helpers ---------- */
+const cvEl=$('#petcv'),terr=$('#terr'),fx=$('#fx'),flashEl=$('#flash'),bannerEl=$('#banner'),bT=$('#banner-title'),bS=$('#banner-sub'),chipEl=$('#chip'),feedLog=$('#feed-log'),t1El=$('#t1'),t2El=$('#t2'),hudLv=$('#hud-level'),pfill=$('#pfill'),vbar=$('#vbar'),vfill=$('#vfill'),feedsEl=$('#hud-feeds'),stageEl=$('#hud-stage'),stageBox=$('#stage');
+let ws=null;
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
+function hash(s){let h=7;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return Math.abs(h)}
+function nickCol(n){return LVCOL[hash(n)%LVCOL.length]}
+function HEART(c){const rows=['01100110','11111111','11111111','01111110','00111100','00011000'];let r='';for(let y=0;y<6;y++)for(let x=0;x<8;x++)if(rows[y][x]==='1')r+='<rect x="'+x+'" y="'+y+'"/>';return '<svg viewBox="0 0 8 6" width="13" height="9" fill="'+c+'">'+r+'</svg>'}
+/* ---------- feed & events ---------- */
+let bannerTimer=0;
+function showBanner(a,b){bT.textContent=a;bS.textContent=b;bannerEl.classList.add('on');clearTimeout(bannerTimer);bannerTimer=setTimeout(()=>bannerEl.classList.remove('on'),3000)}
+function flash(){flashEl.style.opacity='.8';setTimeout(()=>{flashEl.style.opacity='0'},350)}
+function spark(){const c=['#ffe27a','#ff4d9a','#c084fc','#818cf8','#4dd0e1','#a3e635'];for(let i=0;i<7;i++){const s=document.createElement('div');s.className='spk';s.style.background=c[i%c.length];s.style.left=(30+Math.random()*40)+'%';s.style.top=(22+Math.random()*34)+'%';s.style.animationDelay=(i*70)+'ms';s.style.setProperty('--dx',(((Math.random()*2-1)*70)|0)+'px');s.style.setProperty('--dy',(((Math.random()*2-1)*90)|0)+'px');fx.appendChild(s);setTimeout(()=>s.remove(),1300)}}
+function bubble(n,col){const d=document.createElement('div');d.className='fbubble';d.style.setProperty('--pc',col);d.style.left=(52+Math.random()*26)+'%';d.style.top=(20+Math.random()*18)+'%';d.innerHTML=HEART('#ff4d9a')+'<span>'+esc(n)+'</span>';fx.appendChild(d);setTimeout(()=>d.remove(),1700)}
+function addFeed(n,col,first){const d=document.createElement('div');d.className='fed';d.innerHTML=(first?HEART('#ff4d9a'):HEART('#5b2a86'))+'<span style="color:'+col+'">'+esc(n)+'</span>&nbsp;+1';feedLog.prepend(d);while(feedLog.children.length>12)feedLog.lastChild.remove()}
+function lines(n,t){t2El.textContent=t1El.textContent;t1El.textContent=n+': '+t}
+function feed(n,t){
+  const now=Date.now();
+  if(deadAt){if(now-deadAt<1600)return;revive();showBanner('REBORN!','CHAT REWARMED THE EGG')}
+  n=(n||'user').toLowerCase().slice(0,18)||'user';
+  const first=!nickSeen[n];nickSeen[n]=(nickSeen[n]||0)+1;
+  feeds++;lastMsg=now;vit=Math.min(100,vit+FEED_VIT);
+  const col=nickCol(n);
+  addFeed(n,col,first);bubble(n,col);lines(n,String(t||'').slice(0,42));
+  if(first){lovers++;spark()}
+  hud();
+}
+const STAGE_BN=[null,
+ ['A NYASHKA HATCHED!','FEED IT TO THE NEXT FORM'],
+ ['THE NYASHKA BECAME KOTENOK','EARS, WINGS AND MORE CHARM'],
+ ['KOTENOK BECAME A SPRITE','PURE STREAM MAGIC'],
+ ['A GUARDIAN HAS RISEN','IT WATCHES OVER YOUR CHAT'],
+ ['TOUCHED THE STAR','ASCENSION IS NEAR']];
+function evolve(){stage++;stageStart=Date.now();save();hud();if(stage<5){flash();spark();showBanner(STAGE_BN[stage][0],STAGE_BN[stage][1])}}
+function ascend(){level++;feeds=0;stage=0;stageStart=Date.now();vit=Math.min(100,vit+30);save();hud();flash();spark();showBanner('ASCENSION LV.'+(level+1)+' '+lvName(level).toUpperCase(),'THE CYCLE RESTARTS AS AN EGG - CHAT NOW DECAYS FASTER')}
+function die(){deadAt=Date.now();reviveAt=deadAt+6500;vit=0;save();hud();showBanner('POOF!','SILENCE TURNED IT TO STARDUST');lines('SYSTEM','THE PET NEEDS CHAT!')}
+function revive(){deadAt=0;stage=0;feeds=feeds>>1;stageStart=Date.now();lastMsg=Date.now();vit=45;save();hud()}
+/* ---------- hud & tick ---------- */
+function hud(){
+  document.body.dataset.level=String(level%8);
+  const need=thr(stage),el=(Date.now()-stageStart)/1000;
+  const prog=clamp(Math.min(feeds/need,el/minSec(stage)),0,1);
+  pfill.style.width=(prog*100).toFixed(1)+'%';
+  hudLv.textContent='LV.'+(level+1)+' '+lvName(level)+' - '+STAGES[stage]+' - '+Math.floor(el/60)+'/'+MINSEC[stage]+' MIN'+(channel?' - #'+channel:'');
+  feedsEl.textContent=feeds;stageEl.textContent=STAGES[stage];
+  vfill.style.width=clamp(vit,0,100).toFixed(0)+'%';
+  vbar.classList.toggle('low',vit<25&&!deadAt);
+  chipEl.textContent=(demo?'DEMO - CHAT SIM':(ws?'LIVE - #':'RECONNECT - ')+channel);
+  chipEl.classList.toggle('on',chip&&obs);
+}
+function tick(){
+  const now=Date.now();
+  if(deadAt){if(now>reviveAt){revive();showBanner('REBORN FROM THE ASH','A NEW EGG HAS APPEARED')}}
+  else{
+    vit-=decayPerSec();
+    if(vit<=0){die()}
+    else{
+      const idle=(now-lastMsg)/1000;
+      faceMode=vit<15?'sick':(idle<12&&vit>30)?'happy':idle<45?'open':idle<160?'hungry':'sick';
+      const need=thr(stage);
+      if(feeds>=need&&(now-stageStart)/1000>=minSec(stage)){if(stage<5)evolve();else ascend()}
+    }
+  }
+  hud();
+}
+function loadSaved(){const s=saved;if(Number.isInteger(s.level)&&s.level>0){level=clamp(s.level,0,9);stage=clamp(s.stage|0,0,5);feeds=s.feeds|0;vit=clamp(s.vit||45,8,100);if(s.since)stageStart=s.since;lastMsg=Date.now()}}
+function save(){try{localStorage.setItem('chatpet',JSON.stringify({level,stage,feeds,vit,since:stageStart,channel,demo}))}catch(e){}}
+let saveTicks=0;
+setInterval(()=>{tick();if(++saveTicks%10===0)save()},1000);
+loadSaved();tick();
+
+/* ---------- live chat ---------- */
+let recon=0,demoTimer=0;
+function connectLive(){
+  clearTimeout(recon);
+  if(ws){try{ws.onclose=null;ws.close()}catch(e){}ws=null}
+  if(!channel){demo=true;hud();return}
+  const w=new WebSocket('wss://irc-ws.chat.twitch.tv:443');
+  w.onopen=()=>{w.send('NICK justinfan'+(1000+Math.floor(Math.random()*9000)));w.send('JOIN #'+channel);hud()};
+  w.onmessage=e=>{for(const ln of String(e.data).split('\r\n')){
+    if(/^PING/.test(ln)){w.send('PONG :TIGIRC');continue}
+    const m=/:(\w+)[! ]\S* PRIVMSG #\w+ :(.*)$/i.exec(ln);
+    if(m)feed(m[1],m[2]);
+  }};
+  w.onerror=()=>{};
+  w.onclose=()=>{if(demo)return;hud();clearTimeout(recon);recon=setTimeout(connectLive,8000)};
+  ws=w;
+}
+const NICKS=['pogri','mrr_kot','nyasha_fed','sunnyyasha','dmitry_x','lilith_v','mishka','timmy','voidcat','kittenish'];
+const PHRASES=['hi','milota','pog','mrr','pet','pog','hi chat','wow','level up','cuteness','pog','hi'];
+function demoTick(){
+  if(!demo)return;
+  feed(NICKS[Math.floor(Math.random()*NICKS.length)],PHRASES[Math.floor(Math.random()*PHRASES.length)]);
+  clearTimeout(demoTimer);
+  demoTimer=setTimeout(demoTick,600+Math.random()*2400);
+}
+/* ---------- layout & boot ---------- */
+function layout(){
+  const h=stageBox.clientHeight-20;
+  let size=clamp(h,240,obs?820:620);
+  if(!obs)size=Math.min(size,stageBox.clientWidth*0.44);
+  stageBox.style.setProperty('--side','190px');
+  terr.style.width=terr.style.height=size+'px';
+}
+cvEl.width=SCENE;cvEl.height=SCENE;
+ctx=cvEl.getContext('2d');
+['tl','tr','bl','br'].forEach(p=>{const d=document.createElement('div');d.className='fc '+p;terr.appendChild(d)});
+[[12,14],[86,9],[70,20],[16,46],[84,42]].forEach(q=>{const d=document.createElement('div');d.className='tw';d.style.left=q[0]+'%';d.style.top=q[1]+'%';terr.appendChild(d)});
+loadSaved();
+if(obs)document.body.classList.add('obs');
+hud();
+if(demo)demoTick();else connectLive();
+addEventListener('resize',layout);layout();
+(function loop(){drawPet(Date.now());requestAnimationFrame(loop)})();
+$('#btn-chan').onclick=()=>{
+  const c=prompt('Twitch-kanal (bezn):',channel||'kunyanyasha');
+  if(c===null)return;
+  channel=c.toLowerCase().replace(/[^a-z0-9_]/g,'');demo=false;
+  clearTimeout(demoTimer);hud();save();connectLive();
+};
+$('#btn-demo').onclick=()=>{
+  demo=!demo;clearTimeout(demoTimer);
+  if(demo){if(ws){try{ws.close()}catch(e){}ws=null}demoTick()}else connectLive();
+  hud();save();
+};
+window.CHATPET={
+  feed:n=>feed(n,'dbg'),
+  debug:()=>({level,stage,feeds,vit,faceMode,deadAt,channel,demo,obs}),
+  setStage:i=>{stage=clamp(i|0,0,5);stageStart=Date.now();hud()},
+  setVit:v=>{vit=clamp(v,0,100);hud()},
+  toGhost:()=>{if(!deadAt)die()},
+  ascendNow:()=>{ascend()}
+};
+if(qs.has('dbg'))console.log('CHATPET boot',{level,stage,feeds,vit,demo,obs,channel});
+})();
+</script>
+</body>
+</html>
