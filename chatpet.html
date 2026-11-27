@@ -188,7 +188,7 @@ const $=s=>document.querySelector(s);
 const qs=new URLSearchParams(location.search);
 const saved=(()=>{try{return JSON.parse(localStorage.getItem('chatpet')||'{}')}catch(e){return{}}})();
 let channel=(qs.get('channel')||saved.channel||'').toLowerCase().replace(/[^a-z0-9_]/g,'');
-let demo = qs.has('demo') ? qs.get('demo')==='1' : (channel ? !!saved.demo : true);
+let demo = qs.has('demo') ? qs.get('demo')==='1' : !channel;
 let obs = qs.get('obs')==='1' || qs.get('clean')==='1';
 let chip = qs.get('chip')==='1';
 let starve = qs.get('starve')==='1';
@@ -467,7 +467,7 @@ function tick(){
   hud();
 }
 function loadSaved(){const s=saved;if(Number.isInteger(s.level)&&s.level>0){level=clamp(s.level,0,9);stage=clamp(s.stage|0,0,5);feeds=s.feeds|0;vit=clamp(s.vit||45,8,100);if(s.since)stageStart=s.since;lastMsg=Date.now()}}
-function save(){try{localStorage.setItem('chatpet',JSON.stringify({level,stage,feeds,vit,since:stageStart,channel,demo}))}catch(e){}}
+function save(){try{localStorage.setItem('chatpet',JSON.stringify({level,stage,feeds,vit,since:stageStart,channel}))}catch(e){}}
 let saveTicks=0;
 setInterval(()=>{tick();if(++saveTicks%10===0)save()},1000);
 loadSaved();tick();
